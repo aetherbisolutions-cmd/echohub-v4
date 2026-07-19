@@ -4,6 +4,11 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Gem Crash — Versus</title>
+<!-- Local, self-contained app icon (upgraded to a crisp PNG by installAppIcon() at runtime) -->
+<link id="favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230e0f16'/%3E%3Cpath d='M22 12 L38 24 L22 50 L8 24 Z' fill='%233fb568'/%3E%3Cpath d='M42 20 L56 30 L44 52 L32 34 Z' fill='%23e6b422'/%3E%3C/svg%3E" />
+<link id="appleIcon" rel="apple-touch-icon" href="" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Gem Crash" />
 <style>
   :root {
     --bg: #0e0f16;
@@ -130,6 +135,47 @@
   }
   #selectScreen .go-row { display: flex; justify-content: center; gap: 12px; }
 
+  /* ---------- Mode row + challenge code ---------- */
+  .mode-row { display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin:2px 0 12px; }
+  .mode-btn { padding:9px 16px; font-size:13px; }
+  .mode-btn.active { background: linear-gradient(180deg,#5a67ff,#4450e0); border-color:#6c78ff; }
+  .mode-desc { text-align:center; color:var(--ink-dim); font-size:12px; margin:-4px 0 12px; min-height:16px; }
+  #codeEntry { max-width:420px; margin:0 auto 14px; text-align:center; }
+  #codeInput {
+    width:100%; padding:11px 14px; border-radius:10px; text-align:center;
+    background:#0b0c14; border:1px solid var(--edge); color:var(--ink);
+    font-size:16px; letter-spacing:2px; font-family:inherit; text-transform:uppercase;
+  }
+  #codeInput:focus { outline:none; border-color:var(--accent); }
+  #codeEntry .hint { color:var(--ink-dim); font-size:11.5px; margin-top:6px; line-height:1.5; }
+  .p2-banner {
+    text-align:center; font-weight:800; letter-spacing:1px; margin-bottom:10px;
+    padding:8px; border-radius:10px; display:none;
+    background:rgba(108,120,255,0.14); border:1px solid var(--accent);
+  }
+
+  /* ---------- Match info chip (challenge progress) ---------- */
+  .match-info { display:flex; gap:14px; justify-content:center; font-size:12px; color:var(--ink-dim); min-height:18px; }
+  .match-info .tgt { color: var(--topaz); font-weight:700; }
+  .match-info b { color: var(--ink); }
+
+  /* ---------- Result overlay extras ---------- */
+  #resultExtra { margin:10px 0 4px; }
+  .code-box {
+    display:flex; gap:8px; align-items:stretch; justify-content:center; margin:10px 0 6px;
+  }
+  .code-val {
+    flex:1; max-width:240px; font-size:22px; font-weight:800; letter-spacing:3px;
+    background:#0b0c14; border:1px dashed var(--edge); border-radius:10px;
+    padding:12px; text-transform:uppercase; color:var(--emerald); user-select:all;
+  }
+  .win-banner { font-size:24px; font-weight:900; letter-spacing:2px; margin:2px 0; }
+  .win-banner.win { color: var(--emerald); }
+  .win-banner.lose { color: var(--ruby); }
+  .win-banner.tie { color: var(--topaz); }
+  #resultButtons { display:flex; gap:10px; justify-content:center; margin-top:12px; flex-wrap:wrap; }
+  .share-hint { color:var(--ink-dim); font-size:12px; line-height:1.55; margin-top:4px; }
+
   /* ---------- Game HUD ---------- */
   #gameScreen { display: none; }
   .stage {
@@ -236,6 +282,17 @@
 
   <!-- ============ CHARACTER SELECT ============ -->
   <section id="selectScreen" class="panel">
+    <div class="p2-banner" id="p2Banner"></div>
+    <div class="mode-row" id="modeRow">
+      <button class="btn mode-btn active" data-mode="solo">Solo</button>
+      <button class="btn mode-btn" data-mode="pass">Pass &amp; Play</button>
+      <button class="btn mode-btn" data-mode="challenge">Challenge Code</button>
+    </div>
+    <div class="mode-desc" id="modeDesc">One-player practice — endless.</div>
+    <div id="codeEntry" style="display:none;">
+      <input id="codeInput" placeholder="ENTER CODE (OPTIONAL)" maxlength="24" autocomplete="off" />
+      <div class="hint">Leave empty to <b>create</b> a challenge &amp; get a code to send.<br>Paste a code you received to <b>accept</b> the challenge.</div>
+    </div>
     <div style="text-align:center; font-weight:700; letter-spacing:2px; color:var(--ink-dim); font-size:13px; margin-bottom:6px;">SELECT YOUR FIGHTER</div>
     <div class="cards" id="cardContainer"></div>
     <div class="go-row">
@@ -268,6 +325,7 @@
           <canvas id="boardsCanvas" width="440" height="500"></canvas>
           <div id="flash"></div>
         </div>
+        <div class="match-info" id="matchInfo"></div>
         <div class="score-row">
           <span>Score <b id="score">0</b></span>
           <span>Chain <b id="chainBest">0</b></span>
@@ -298,13 +356,11 @@
 <div id="toastWrap"></div>
 
 <div id="gameOver">
-  <div class="panel">
+  <div class="panel" style="min-width:300px;">
     <h2 id="goTitle">GAME OVER</h2>
-    <p id="goMsg" style="color:var(--ink-dim);"></p>
-    <div style="display:flex; gap:10px; justify-content:center; margin-top:8px;">
-      <button class="btn primary" id="goRestart">Play Again</button>
-      <button class="btn" id="goSelect">Character Select</button>
-    </div>
+    <p id="goMsg" style="color:var(--ink-dim); margin:6px 0;"></p>
+    <div id="resultExtra"></div>
+    <div id="resultButtons"></div>
   </div>
 </div>
 
@@ -602,6 +658,15 @@ let meter = 0;
 let score = 0, chainBest = 0, clearedTotal = 0;
 let resolving = false;
 
+/* ---------- Local multiplayer (offline challenge) ---------- */
+const CHALLENGE_PIECES = 30;   // fixed-length match so both players get a fair, comparable run
+let pieceLimit = Infinity;     // Infinity in solo; CHALLENGE_PIECES in versus modes
+let piecesPlayed = 0;
+// setup drives the next match: mode = solo | pass | challenge; role = p1 | p2
+let setup = { mode:'solo', role:'p1', seed:null, target:null };
+let pendingMode = 'solo';      // mode chosen on the select screen
+let awaitingP2 = false;        // true while Player 2 (Pass & Play) picks a fighter
+
 // self-buff state (Rabbit / Overdrive)
 let hastePieces = 0;           // pieces remaining with faster drop
 let hasteDropMs = BASE_DROP_MS;
@@ -630,8 +695,54 @@ const OPP_Y = 12;
    =================================================================== */
 function randGem(){ return GEM_KEYS[Math.floor(rng()*GEM_KEYS.length)]; }
 function newPair(){ return [randGem(), randGem()]; }
-// deterministic-ish rng seeded from performance timing avoided; use Math.random
-function rng(){ return Math.random(); }
+
+/* Seeded PRNG (mulberry32). Seeding from a match code makes both players
+   get the IDENTICAL gem sequence, so a "challenge code" is a fair contest
+   with NO connection required. Solo play just seeds from a random value. */
+let _seed = 1;
+function seedRng(s){ _seed = (s >>> 0) || 1; }
+function rng(){
+  _seed |= 0; _seed = (_seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(_seed ^ (_seed >>> 15), 1 | _seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+function randomSeed(){ return (Math.floor(Math.random()*0xFFFFFFFF) >>> 0) || 1; }
+
+/* ---------- Local app icon (self-contained, no network) ----------
+   Draws a crisp gem-versus icon on a canvas and wires it up as the
+   favicon + iOS/Android home-screen icon at runtime. */
+function drawAppIcon(ctx, s){
+  ctx.clearRect(0,0,s,s);
+  const bg = ctx.createLinearGradient(0,0,0,s);
+  bg.addColorStop(0,'#1a1d2e'); bg.addColorStop(1,'#0e0f16');
+  ctx.fillStyle = bg;
+  roundRect(ctx, 0,0,s,s, s*0.22); ctx.fill();
+  const gem = (cx,cy,r,style)=>{
+    const g = ctx.createLinearGradient(cx,cy-r,cx,cy+r);
+    g.addColorStop(0,style.lit); g.addColorStop(0.5,style.css); g.addColorStop(1,style.dark);
+    ctx.fillStyle=g; ctx.strokeStyle='rgba(0,0,0,0.35)'; ctx.lineWidth=s*0.01;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy-r); ctx.lineTo(cx+r*0.85, cy-r*0.1);
+    ctx.lineTo(cx, cy+r); ctx.lineTo(cx-r*0.85, cy-r*0.1);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle='rgba(255,255,255,0.4)';
+    ctx.beginPath(); ctx.moveTo(cx,cy-r); ctx.lineTo(cx+r*0.32,cy-r*0.32); ctx.lineTo(cx,cy-r*0.05); ctx.closePath(); ctx.fill();
+  };
+  gem(s*0.38, s*0.42, s*0.28, GEMS.emerald);
+  gem(s*0.64, s*0.58, s*0.26, GEMS.topaz);
+}
+function installAppIcon(){
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 180;
+    drawAppIcon(c.getContext('2d'), 180);
+    const png = c.toDataURL('image/png');
+    const fav = document.getElementById('favicon');
+    if (fav){ fav.type = 'image/png'; fav.href = png; }
+    const apple = document.getElementById('appleIcon');
+    if (apple) apple.href = png;
+  } catch(e){ /* keep the inline SVG fallback */ }
+}
 
 function makeGrid(){ return Array.from({length:ROWS},()=>Array(COLS).fill(null)); }
 
@@ -712,6 +823,14 @@ function startMatch(){
   meter = 0; score = 0; chainBest = 0; clearedTotal = 0;
   hastePieces = 0; hasteDropMs = BASE_DROP_MS; hasteLockMs = LOCK_DELAY_MS;
   oppRevealTurns = 0;
+  piecesPlayed = 0;
+
+  // Seed the deterministic sequence. Versus modes share one seed so both
+  // players face identical gems; solo uses a fresh random seed each run.
+  if (setup.mode === 'solo'){ setup.seed = randomSeed(); pieceLimit = Infinity; }
+  else { pieceLimit = CHALLENGE_PIECES; }
+  seedRng(setup.seed);
+
   grid = makeGrid();
   initOpponentStub();
   nextPiece = newPair();
@@ -730,10 +849,23 @@ function startMatch(){
   buildAbilityPicker();
   updateMeterUI();
   updateScoreUI();
+  updateMatchInfo();
   document.getElementById('oppNote').textContent = 'no AI — abilities target here';
 
   lastTick = performance.now();
   requestAnimationFrame(loop);
+}
+
+/* Match-progress HUD: pieces remaining + score-to-beat (versus modes). */
+function updateMatchInfo(){
+  const el = document.getElementById('matchInfo');
+  if (setup.mode === 'solo'){ el.innerHTML=''; return; }
+  const left = Math.max(0, pieceLimit - piecesPlayed);
+  let html = `Pieces left <b>${left}</b>`;
+  if (setup.target){
+    html += ` &nbsp;·&nbsp; <span class="tgt">Beat ${setup.target.score.toLocaleString()} (${setup.target.name})</span>`;
+  }
+  el.innerHTML = html;
 }
 
 function buildAbilityPicker(){
@@ -829,6 +961,9 @@ function lockPiece(){
   resolveBoard(grid, /*isPlayer*/true).then(res=>{
     resolving=false;
     onResolve(res);
+    piecesPlayed++;
+    updateMatchInfo();
+    if (piecesPlayed >= pieceLimit){ matchComplete(); return; }
     spawnPiece();
   });
 }
@@ -1167,32 +1302,227 @@ window.addEventListener('keydown', e=>{
 window.addEventListener('keyup', e=>{ if(e.key==='ArrowDown') softDrop=false; });
 
 /* ===================================================================
-   GAME OVER
+   MATCH END — solo top-out, or a completed versus round
    =================================================================== */
 function gameOver(){
+  // In versus modes, a top-out just ends this player's round early.
+  if (setup.mode !== 'solo'){ matchComplete(); return; }
   state='gameover';
-  document.getElementById('goMsg').innerHTML =
-    `Score <b>${score}</b> &middot; best chain <b>${chainBest}</b> &middot; ${clearedTotal} gems cleared.`;
+  showResult({
+    title:'GAME OVER',
+    msg:`Score <b>${score.toLocaleString()}</b> &middot; best chain <b>${chainBest}</b> &middot; ${clearedTotal} gems cleared.`,
+    extra:'',
+    buttons:[
+      {label:'Play Again', primary:true, onClick:()=>{ hideResult(); startMatch(); }},
+      {label:'Character Select', onClick:()=>{ hideResult(); backToSelect(); }},
+    ],
+  });
+}
+
+/* Completes a versus round and shows the mode-appropriate result. */
+function matchComplete(){
+  state='gameover';
+  piece=null;
+  const myScore = score;
+  const stat = `Your score <b>${myScore.toLocaleString()}</b> &middot; best chain <b>${chainBest}</b>`;
+
+  if (setup.mode === 'pass'){
+    if (setup.role === 'p1'){
+      // Player 1 done — hand the SAME board to Player 2.
+      showResult({
+        title:`${char.name} — Player 1`,
+        msg:stat,
+        extra:`<div class="share-hint">Same board, same gems. Hand the device to Player 2 and pick a fighter.</div>`,
+        buttons:[
+          {label:'Pass to Player 2 →', primary:true, onClick:()=>{
+            hideResult();
+            setup = { mode:'pass', role:'p2', seed:setup.seed,
+                      target:{ score:myScore, name:char.name, charId:char.id } };
+            gotoSelectForP2(`PLAYER 2 — beat ${myScore.toLocaleString()}`);
+          }},
+        ],
+      });
+    } else {
+      finishVersus(myScore, setup.target, /*rematchOnSameDevice*/true);
+    }
+    return;
+  }
+
+  if (setup.mode === 'challenge'){
+    if (setup.role === 'p1'){
+      // Challenger — mint a code that carries the seed AND the score to beat.
+      const code = encodeChallenge(setup.seed, myScore, char.id);
+      showResult({
+        title:`${char.name}’s Challenge`,
+        msg:stat,
+        extra:`
+          <div class="share-hint">Send this code to your challenger (text, screenshot, or read it out). They open the same file, tap <b>Challenge Code</b>, paste it, and try to beat you — no internet needed.</div>
+          <div class="code-box"><span class="code-val" id="codeVal">${code}</span></div>`,
+        buttons:[
+          {label:'Copy Code', primary:true, onClick:()=>copyCode(code)},
+          {label:'New Challenge', onClick:()=>{ hideResult(); backToSelect(); }},
+        ],
+      });
+    } else {
+      finishVersus(myScore, setup.target, /*rematchOnSameDevice*/false);
+    }
+    return;
+  }
+}
+
+/* Defender result: win/lose vs target + a rematch code carrying MY score. */
+function finishVersus(myScore, target, sameDevice){
+  const rematch = encodeChallenge(setup.seed, myScore, char.id);
+  const won = myScore > target.score, tie = myScore === target.score;
+  const banner = won ? `<div class="win-banner win">▲ YOU WIN</div>`
+                : tie ? `<div class="win-banner tie">◆ TIE</div>`
+                      : `<div class="win-banner lose">▼ YOU LOSE</div>`;
+  const extra = `
+    ${banner}
+    <div class="share-hint">${char.name} <b>${myScore.toLocaleString()}</b> vs ${target.name} <b>${target.score.toLocaleString()}</b></div>
+    ${ sameDevice ? '' : `
+      <div class="share-hint" style="margin-top:8px;">Send this rematch code back so they can try to top your score:</div>
+      <div class="code-box"><span class="code-val">${rematch}</span></div>`}`;
+  const buttons = sameDevice
+    ? [ {label:'Play Again', primary:true, onClick:()=>{ hideResult(); backToSelect(); }} ]
+    : [ {label:'Copy Rematch Code', primary:true, onClick:()=>copyCode(rematch)},
+        {label:'Character Select', onClick:()=>{ hideResult(); backToSelect(); }} ];
+  showResult({ title:'RESULT', msg:'', extra, buttons });
+}
+
+/* ---------- Challenge code encode / decode ----------
+   Compact, human-typeable: <seed>-<score>-<charIndex> in base36. */
+function encodeChallenge(seed, score, charId){
+  const ci = Math.max(0, CHARACTERS.findIndex(c=>c.id===charId));
+  const s = (seed>>>0).toString(36);
+  const sc = Math.min(9999999, Math.max(0, Math.round(score))).toString(36);
+  return (s + '-' + sc + '-' + ci.toString(36)).toUpperCase();
+}
+function decodeChallenge(str){
+  const parts = String(str||'').trim().toLowerCase().split('-');
+  if (parts.length < 3) return null;
+  const seed = parseInt(parts[0],36);
+  const sc = parseInt(parts[1],36);
+  const ci = parseInt(parts[2],36);
+  if (!Number.isFinite(seed) || !Number.isFinite(sc) || !CHARACTERS[ci]) return null;
+  return { seed:(seed>>>0)||1, score:sc, charId:CHARACTERS[ci].id };
+}
+
+/* ---------- Result overlay helpers ---------- */
+function showResult({title, msg, extra, buttons}){
+  document.getElementById('goTitle').textContent = title;
+  document.getElementById('goMsg').innerHTML = msg || '';
+  document.getElementById('resultExtra').innerHTML = extra || '';
+  const bwrap = document.getElementById('resultButtons');
+  bwrap.innerHTML = '';
+  (buttons||[]).forEach(b=>{
+    const el = document.createElement('button');
+    el.className = 'btn' + (b.primary?' primary':'');
+    el.textContent = b.label;
+    el.addEventListener('click', b.onClick);
+    bwrap.appendChild(el);
+  });
   document.getElementById('gameOver').style.display='flex';
+}
+function hideResult(){ document.getElementById('gameOver').style.display='none'; }
+function copyCode(code){
+  const done = ()=>toast(char?char.accent:'#6c78ff', `<b>Code copied</b> — send it to your challenger.`);
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(code).then(done, ()=>legacyCopy(code,done));
+  } else legacyCopy(code, done);
+}
+function legacyCopy(text, done){
+  const ta=document.createElement('textarea'); ta.value=text;
+  ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta);
+  ta.select(); try{ document.execCommand('copy'); }catch(e){} ta.remove(); done();
+}
+
+/* ===================================================================
+   SELECT-SCREEN MODE WIRING
+   =================================================================== */
+const MODE_DESC = {
+  solo:'One-player practice — endless.',
+  pass:`Two players, one device — take turns on the same ${CHALLENGE_PIECES}-piece board, then compare scores.`,
+  challenge:`Two devices, no internet — share a code so you both play the same ${CHALLENGE_PIECES}-piece board.`,
+};
+function setMode(mode){
+  pendingMode = mode;
+  document.querySelectorAll('.mode-btn').forEach(b=>b.classList.toggle('active', b.dataset.mode===mode));
+  document.getElementById('modeDesc').textContent = MODE_DESC[mode];
+  document.getElementById('codeEntry').style.display = (mode==='challenge') ? 'block' : 'none';
+}
+document.querySelectorAll('.mode-btn').forEach(b=>{
+  b.addEventListener('click', ()=>setMode(b.dataset.mode));
+});
+
+/* Build the match setup from the current screen, then start. */
+function beginFromSelect(){
+  if (!selectedCharId) return;
+  // Player 2 (Pass & Play): setup is already prepared with the shared seed
+  // and P1's target — don't rebuild it from the mode chooser.
+  if (awaitingP2){ awaitingP2 = false; startMatch(); return; }
+  if (pendingMode === 'solo'){
+    setup = { mode:'solo', role:'p1', seed:null, target:null };
+  } else if (pendingMode === 'pass'){
+    setup = { mode:'pass', role:'p1', seed:randomSeed(), target:null };
+  } else { // challenge
+    const raw = document.getElementById('codeInput').value.trim();
+    if (raw){
+      const dec = decodeChallenge(raw);
+      if (!dec){ toast('#d94f4f', `<b>Invalid code</b> — check the characters and try again.`); return; }
+      setup = { mode:'challenge', role:'p2', seed:dec.seed,
+                target:{ score:dec.score, name:CHARACTERS.find(c=>c.id===dec.charId).name, charId:dec.charId } };
+    } else {
+      setup = { mode:'challenge', role:'p1', seed:randomSeed(), target:null };
+    }
+  }
+  startMatch();
+}
+
+/* Player 2 (Pass & Play) picks a fighter on the same seed. */
+function gotoSelectForP2(bannerText){
+  state='select';
+  awaitingP2 = true;
+  selectedCharId = null;
+  document.getElementById('startBtn').disabled = true;
+  document.querySelectorAll('.char-card').forEach(el=>el.classList.remove('selected'));
+  document.getElementById('gameScreen').style.display='none';
+  document.getElementById('selectScreen').style.display='block';
+  document.getElementById('modeRow').style.display='none';
+  document.getElementById('modeDesc').style.display='none';
+  document.getElementById('codeEntry').style.display='none';
+  const banner = document.getElementById('p2Banner');
+  banner.textContent = bannerText; banner.style.display='block';
+  requestAnimationFrame(animateSelect);
 }
 
 /* ===================================================================
    WIRING
    =================================================================== */
-document.getElementById('startBtn').addEventListener('click', startMatch);
+document.getElementById('startBtn').addEventListener('click', beginFromSelect);
 document.getElementById('quitBtn').addEventListener('click', backToSelect);
-document.getElementById('goRestart').addEventListener('click', ()=>{ document.getElementById('gameOver').style.display='none'; startMatch(); });
-document.getElementById('goSelect').addEventListener('click', ()=>{ document.getElementById('gameOver').style.display='none'; backToSelect(); });
+document.getElementById('codeInput').addEventListener('input', e=>{
+  e.target.value = e.target.value.toUpperCase();
+});
 
 function backToSelect(){
   state='select';
+  awaitingP2 = false;
+  setup = { mode:'solo', role:'p1', seed:null, target:null };
   document.getElementById('gameScreen').style.display='none';
   document.getElementById('selectScreen').style.display='block';
+  // restore full mode chooser (may have been hidden for Player 2)
+  document.getElementById('modeRow').style.display='flex';
+  document.getElementById('modeDesc').style.display='block';
+  document.getElementById('p2Banner').style.display='none';
+  setMode('solo');
   requestAnimationFrame(animateSelect);
 }
 
 /* boot */
+installAppIcon();
 buildSelect();
+setMode('solo');
 requestAnimationFrame(animateSelect);
 </script>
 </body>
